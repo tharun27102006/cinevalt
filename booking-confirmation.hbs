@@ -1,0 +1,14 @@
+<h1>Booking Confirmation</h1>
+<p>Hi {{user.name}},</p>
+<p>Your booking <strong>{{booking.bookingCode}}</strong> is confirmed.</p>
+<p><strong>Movie:</strong> {{show.movie.title}}</p>
+<p><strong>Theater:</strong> {{theater.name}}, {{theater.city}}</p>
+<p><strong>Show time:</strong> {{show.startAt}} to {{show.endAt}}</p>
+<p><strong>Seats:</strong>
+  {{#each seatSummary}}
+    {{label}}{{#unless @last}}, {{/unless}}
+  {{/each}}
+</p>
+<p><strong>Payment ID:</strong> {{paymentId}}</p>
+<p><strong>Total:</strong> {{booking.totalAmount}}</p>
+<p>Enjoy the show!</p>

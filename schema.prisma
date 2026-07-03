@@ -1,0 +1,276 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  HELD
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  INITIATED
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum SeatLockStatus {
+  ACTIVE
+  EXPIRED
+  RELEASED
+}
+
+enum EmailStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+model User {
+  id             String    @id @default(cuid())
+  name           String
+  email          String    @unique
+  passwordHash   String
+  phone          String?
+  role           Role      @default(CUSTOMER)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  bookings       Booking[]
+  bookingHistory BookingHistory[]
+  admin          Admin?
+  seatLocks      SeatLock[]
+  refreshTokens  RefreshToken[]
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+}
+
+model Movie {
+  id            String         @id @default(cuid())
+  title         String
+  slug          String         @unique
+  synopsis      String
+  durationMins  Int
+  releaseYear   Int
+  rating        Float
+  popularity    Int            @default(0)
+  trailerUrl    String?
+  posterUrl     String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  genres        MovieGenre[]
+  languages     MovieLanguage[]
+  shows         Show[]
+
+  @@index([title])
+  @@index([releaseYear, rating])
+  @@index([popularity])
+}
+
+model Genre {
+  id      String       @id @default(cuid())
+  name    String       @unique
+  movies  MovieGenre[]
+}
+
+model Language {
+  id      String          @id @default(cuid())
+  name    String          @unique
+  movies  MovieLanguage[]
+}
+
+model MovieGenre {
+  movieId String
+  genreId String
+  movie   Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, genreId])
+  @@index([genreId])
+  @@index([movieId])
+}
+
+model MovieLanguage {
+  movieId    String
+  languageId String
+  movie      Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  language   Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, languageId])
+  @@index([languageId])
+  @@index([movieId])
+}
+
+model Theater {
+  id          String   @id @default(cuid())
+  name        String
+  city        String
+  address     String
+  createdAt   DateTime @default(now())
+  screens     Screen[]
+
+  @@index([city, name])
+}
+
+model Screen {
+  id        String   @id @default(cuid())
+  theaterId String
+  name      String
+  capacity  Int
+  theater   Theater  @relation(fields: [theaterId], references: [id], onDelete: Cascade)
+  seats     Seat[]
+  shows     Show[]
+
+  @@unique([theaterId, name])
+}
+
+model Seat {
+  id        String   @id @default(cuid())
+  screenId  String
+  rowLabel  String
+  seatNumber Int
+  seatType  String   @default("STANDARD")
+  screen    Screen   @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  seatLocks SeatLock[]
+
+  @@unique([screenId, rowLabel, seatNumber])
+  @@index([screenId, rowLabel])
+}
+
+model Show {
+  id           String   @id @default(cuid())
+  movieId      String
+  screenId     String
+  startAt      DateTime
+  endAt        DateTime
+  basePrice    Decimal  @db.Decimal(10, 2)
+  movie        Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  screen       Screen   @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  bookings     Booking[]
+  seatLocks    SeatLock[]
+
+  @@index([movieId, startAt])
+  @@index([screenId, startAt])
+}
+
+model Booking {
+  id           String        @id @default(cuid())
+  bookingCode  String        @unique
+  userId       String
+  showId       String
+  status       BookingStatus @default(PENDING)
+  seatCount    Int           @default(1)
+  seatSummary  Json?
+  totalAmount  Decimal       @db.Decimal(10, 2)
+  currency     String        @default("INR")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show         Show          @relation(fields: [showId], references: [id], onDelete: Cascade)
+  payments     Payment[]
+  history      BookingHistory[]
+
+  @@index([userId, createdAt])
+  @@index([showId, status])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  bookingId       String        @unique
+  provider        String
+  providerRef     String        @unique
+  status          PaymentStatus @default(INITIATED)
+  idempotencyKey   String        @unique
+  signatureValid   Boolean       @default(false)
+  payloadJson     Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  booking         Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+model SeatLock {
+  id         String         @id @default(cuid())
+  showId     String
+  seatId     String
+  userId     String
+  expiresAt  DateTime
+  status     SeatLockStatus @default(ACTIVE)
+  createdAt  DateTime       @default(now())
+  show       Show           @relation(fields: [showId], references: [id], onDelete: Cascade)
+  seat       Seat           @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([showId, seatId])
+  @@index([expiresAt, status])
+}
+
+model BookingHistory {
+  id          String   @id @default(cuid())
+  bookingId   String
+  userId      String
+  action      String
+  createdAt   DateTime @default(now())
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model EmailQueue {
+  id           String      @id @default(cuid())
+  bookingId    String
+  recipient    String
+  templateName String
+  status       EmailStatus @default(PENDING)
+  retries      Int         @default(0)
+  lastError    String?
+  scheduledAt  DateTime    @default(now())
+  sentAt       DateTime?
+  createdAt    DateTime    @default(now())
+
+  @@index([status, scheduledAt])
+  @@index([bookingId])
+}
+
+model CancellationLog {
+  id          String   @id @default(cuid())
+  bookingId   String
+  reason      String
+  refunded    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  @@index([bookingId, createdAt])
+}
+
+model RefreshToken {
+  id         String   @id @default(cuid())
+  jti        String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  revoked    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  replacedBy String?  
+
+  @@index([userId, createdAt])
+}
